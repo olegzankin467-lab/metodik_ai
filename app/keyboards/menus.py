@@ -16,10 +16,6 @@ def main_menu_kb() -> ReplyKeyboardMarkup:
                 KeyboardButton(text="🍅 Томаты"),
                 KeyboardButton(text="🌶 Перцы"),
             ],
-            [
-                KeyboardButton(text="⏰ Время напоминаний"),
-                KeyboardButton(text="📝 Моя память"),
-            ],
         ],
         resize_keyboard=True,
     )
@@ -27,28 +23,34 @@ def main_menu_kb() -> ReplyKeyboardMarkup:
 
 def crop_menu_kb(crop: str, course: dict) -> InlineKeyboardMarkup:
     status = course["status"]
-    rem_on = bool(course["reminders_enabled"])
-    buttons = []
 
-    if status == "active":
-        buttons.append([InlineKeyboardButton(text="📋 График и текущий шаг", callback_data=f"plan:{crop}")])
-        buttons.append([InlineKeyboardButton(text="✅ Отметить выполненное", callback_data=f"done:{crop}")])
-        buttons.append([InlineKeyboardButton(text="⏭ Пропустить текущий шаг", callback_data=f"skip_ask:{crop}")])
-        buttons.append([
-            InlineKeyboardButton(
-                text=f"🔔 Напоминания: {'Вкл' if rem_on else 'Выкл'}",
-                callback_data=f"rem_toggle:{crop}",
-            )
-        ])
-        buttons.append([InlineKeyboardButton(text="⏹ Завершить курс", callback_data=f"finish_ask:{crop}")])
-    else:
-        label = "▶️ Начать курс заново" if status == "finished" else "▶️ Начать курс"
-        buttons.append([InlineKeyboardButton(text=label, callback_data=f"start_course:{crop}")])
-        buttons.append([InlineKeyboardButton(text="📋 Посмотреть график", callback_data=f"plan:{crop}")])
+    if status == "inactive":
+        return InlineKeyboardMarkup(
+            inline_keyboard=[
+                [InlineKeyboardButton(text="▶️ Приступить к курсу", callback_data=f"start_course:{crop}")],
+            ]
+        )
 
-    buttons.append([InlineKeyboardButton(text="📄 Получить PDF методичку", callback_data=f"pdf:{crop}")])
-    buttons.append([InlineKeyboardButton(text="⬅️ Назад", callback_data="back_main")])
-    return InlineKeyboardMarkup(inline_keyboard=buttons)
+    if status == "finished":
+        return InlineKeyboardMarkup(
+            inline_keyboard=[
+                [InlineKeyboardButton(text="▶️ Продолжить старый курс", callback_data=f"resume_course:{crop}")],
+                [InlineKeyboardButton(text="🔄 Начать новый курс", callback_data=f"start_course:{crop}")],
+            ]
+        )
+
+    # Active course: clean, minimal — only 3 buttons
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text="✅ Выполнено", callback_data=f"done:{crop}"),
+                InlineKeyboardButton(text="⏭ Пропустить этап", callback_data=f"skip_ask:{crop}"),
+            ],
+            [
+                InlineKeyboardButton(text="🔎 Подробнее", callback_data=f"details:{crop}"),
+            ],
+        ]
+    )
 
 
 def reminder_kb(crop: str) -> InlineKeyboardMarkup:
@@ -56,10 +58,10 @@ def reminder_kb(crop: str) -> InlineKeyboardMarkup:
         inline_keyboard=[
             [
                 InlineKeyboardButton(text="✅ Выполнено", callback_data=f"done:{crop}"),
-                InlineKeyboardButton(text="⏭ Пропустить", callback_data=f"skip_ask:{crop}"),
+                InlineKeyboardButton(text="⏭ Пропустить этап", callback_data=f"skip_ask:{crop}"),
             ],
             [
-                InlineKeyboardButton(text="🔕 Отключить по этой культуре", callback_data=f"rem_off_ask:{crop}"),
+                InlineKeyboardButton(text="🔎 Подробнее", callback_data=f"details:{crop}"),
             ],
         ]
     )

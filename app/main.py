@@ -4,6 +4,7 @@ import logging
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
+from aiogram.types import BotCommand
 
 from app.config import settings
 from app.handlers import start, crops, chat
@@ -32,6 +33,14 @@ async def main() -> None:
     dp.include_router(chat.router)
 
     reminder_task = asyncio.create_task(reminder_loop(bot))
+    await bot.set_my_commands([
+        BotCommand(command="plan", description="График текущей культуры"),
+        BotCommand(command="time", description="Время напоминаний (МСК)"),
+        BotCommand(command="reminders", description="Вкл/выкл напоминания"),
+        BotCommand(command="finish", description="Завершить текущий курс"),
+        BotCommand(command="memory", description="Что я запомнил"),
+        BotCommand(command="help", description="Справка"),
+    ])
     logger.info("Starting bot polling...")
     try:
         await bot.delete_webhook(drop_pending_updates=True)
