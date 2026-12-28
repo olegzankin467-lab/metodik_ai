@@ -140,3 +140,51 @@ async def ask_agent(user_id: int, user_text: str) -> dict:
     db.add_chat_message(user_id, "user", user_text)
     db.add_chat_message(user_id, "model", result.get("reply", ""))
     return result
+
+
+async def ask_agent_media(
+    user_id: int,
+    media_bytes: bytes,
+    mime_type: str,
+    caption: str = "",
+) -> dict:
+    """Process a voice message (audio/ogg) or photo (image/jpeg) through the PDF-grounded Gemini agent."""
+    client = get_client()
+    system_instruction = SYSTEM_TEMPLATE.format(
+        guides_block=get_all_guides_prompt_block(),
+        user_context=_build_user_context(user_id),
+    )
+
+    is_audio = mime_type.startswith("audio/")
+    prompt_text = caption.strip() if caption else (
+        "Пользователь прислал голосовое сообщение. Пойми, что он сказал, выполни его просьбу или ответь строго по методичкам. "
+        "Если он сообщил о выполненном действии или важном факте — обязательно заполни save_memory / log_action."
+        if is_audio
+        else "Пользователь прислал фото (растение, лист, плод или рассада). Определи состояние, возможную проблему, болезнь или дефицит питания, "
+        "опираясь на таблицы проблем из методичек (Огурцы, Томаты, Перцы), и дай чёткое решение с препаратом и дозировкой."
+    )
+
+    parts = [
+        types.Part.from_bytes(data=media_bytes, mime_type=mime_type),
+        types.Part.from_text(text=prompt_text),
+    ]
+
+    def _call() -> str:
+        response = client.models.generate_content(
+            model=settings.gemini_model,
+            contents=[types.Content(role="user", parts=parts)],
+            config=types.GenerateContentConfig(
+                system_instruction=system_instruction,
+                temperature=0.3,
+                response_mime_type="application/json",
+            ),
+        )
+        return response.text or '{"reply": "Не удалось обработать файл."}'
+
+    raw = await asyncio.to_thread(_call)
+    result = _extract_json(raw)
+
+    label = "[Голосовое сообщение]" if is_audio else f"[Фото] {caption}".strip()
+    db.add_chat_message(user_id, "user", label)
+    db.add_chat_message(user_id, "model", result.get("reply", ""))
+    return result
