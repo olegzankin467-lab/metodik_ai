@@ -34,12 +34,13 @@ async def main() -> None:
 
     reminder_task = asyncio.create_task(reminder_loop(bot))
     await bot.set_my_commands([
-        BotCommand(command="plan", description="График текущей культуры"),
-        BotCommand(command="time", description="Время напоминаний (МСК)"),
-        BotCommand(command="reminders", description="Вкл/выкл напоминания"),
-        BotCommand(command="finish", description="Завершить текущий курс"),
-        BotCommand(command="memory", description="Что я запомнил"),
-        BotCommand(command="help", description="Справка"),
+        BotCommand(command="start", description="🏠 Главное меню"),
+        BotCommand(command="plan", description="📋 Что и когда делать"),
+        BotCommand(command="time", description="⏰ Во сколько напоминать"),
+        BotCommand(command="reminders", description="🔔 Включить или выключить напоминания"),
+        BotCommand(command="finish", description="⏹ Закончить этот курс"),
+        BotCommand(command="memory", description="📝 Что бот запомнил"),
+        BotCommand(command="help", description="❓ Как пользоваться ботом"),
     ])
     logger.info("Starting bot polling...")
     try:
