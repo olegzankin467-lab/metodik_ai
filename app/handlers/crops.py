@@ -197,10 +197,11 @@ async def cb_start_course(cb: CallbackQuery) -> None:
     user = db.ensure_user(user_id)
     step = SCHEDULES[crop][0]
     await cb.message.edit_text(
-        f"{crop_label(crop)} — курс запущен.\n\n"
-        f"Первый шаг: <b>{step['title']}</b>\n"
-        f"{step['description']}\n\n"
-        f"Напоминания будут приходить в {user['reminder_hour']:02d}:00 по МСК.",
+        f"{crop_label(crop)} — курс запущен\n\n"
+        f"<b>📍 Этап 1: {step['title']}</b>\n\n"
+        f"<b>📌 Что делаем</b>\n{step['description']}\n\n"
+        f"<b>💡 Рекомендация</b>\n{step['tip']}\n\n"
+        f"<b>⏰ Напоминания</b>\nПриходят в {user['reminder_hour']:02d}:00 по МСК (на следующий день).",
         reply_markup=crop_menu_kb(crop, course),
     )
     await cb.answer("Курс начат")

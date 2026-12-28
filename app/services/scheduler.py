@@ -31,9 +31,9 @@ async def reminder_loop(bot: Bot) -> None:
                 step = steps[idx]
                 text = (
                     f"{crop_label(crop)} — напоминание на завтра\n\n"
-                    f"<b>{step['title']}</b>\n"
-                    f"{step['description']}\n\n"
-                    f"<i>Совет: {step['tip']}</i>"
+                    f"<b>📍 {step['title']}</b>\n\n"
+                    f"<b>📌 Что сделать</b>\n{step['description']}\n\n"
+                    f"<b>💡 Рекомендация</b>\n{step['tip']}"
                 )
                 try:
                     await bot.send_message(
