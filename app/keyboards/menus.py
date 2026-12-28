@@ -39,7 +39,7 @@ def crop_menu_kb(crop: str, course: dict) -> InlineKeyboardMarkup:
             ]
         )
 
-    # Active course: clean, minimal — only 3 buttons
+    # Active course: clean, minimal
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
@@ -48,6 +48,7 @@ def crop_menu_kb(crop: str, course: dict) -> InlineKeyboardMarkup:
             ],
             [
                 InlineKeyboardButton(text="🔎 Подробнее", callback_data=f"details:{crop}"),
+                InlineKeyboardButton(text="⏰ Изменить время", callback_data="open_time"),
             ],
         ]
     )

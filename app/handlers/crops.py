@@ -178,6 +178,18 @@ async def cmd_finish(message: Message) -> None:
 
 # --- Inline Callbacks ---
 
+@router.callback_query(F.data == "open_time")
+async def cb_open_time(cb: CallbackQuery) -> None:
+    user = db.ensure_user(cb.from_user.id)
+    hour = user.get("reminder_hour", 18)
+    await cb.message.answer(
+        f"Сейчас напоминания приходят в <b>{hour:02d}:00 по МСК</b> (на следующий день).\n"
+        "Выберите удобное время:",
+        reply_markup=time_picker_kb(hour),
+    )
+    await cb.answer()
+
+
 @router.callback_query(F.data.startswith("set_hour:"))
 async def cb_set_hour(cb: CallbackQuery) -> None:
     hour = int(cb.data.split(":")[1])
