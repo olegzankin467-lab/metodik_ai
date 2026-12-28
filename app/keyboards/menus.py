@@ -48,7 +48,7 @@ def crop_menu_kb(crop: str, course: dict) -> InlineKeyboardMarkup:
             ],
             [
                 InlineKeyboardButton(text="🔎 Подробнее", callback_data=f"details:{crop}"),
-                InlineKeyboardButton(text="⏰ Изменить время", callback_data="open_time"),
+                InlineKeyboardButton(text="⏹ Закончить курс", callback_data=f"finish_ask1:{crop}"),
             ],
         ]
     )

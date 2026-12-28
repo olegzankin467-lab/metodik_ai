@@ -2,7 +2,7 @@ import logging
 
 from aiogram import F, Router
 from aiogram.filters import Command
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from app.keyboards.menus import confirm_kb, crop_label, crop_menu_kb, time_picker_kb
 from app.services import db
@@ -306,6 +306,36 @@ async def cb_skip_ask(cb: CallbackQuery) -> None:
     await cb.message.edit_text(
         f"Точно пропустить текущий этап по культуре {crop_label(crop)}?",
         reply_markup=confirm_kb("skip_step", crop),
+    )
+    await cb.answer()
+
+
+@router.callback_query(F.data.startswith("finish_ask1:"))
+async def cb_finish_ask1(cb: CallbackQuery) -> None:
+    crop = cb.data.split(":")[1]
+    kb = InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text="Да, закончить", callback_data=f"finish_ask2:{crop}"),
+                InlineKeyboardButton(text="Отмена", callback_data=f"cancel:{crop}"),
+            ]
+        ]
+    )
+    await cb.message.edit_text(
+        f"Вы точно хотите закончить курс {crop_label(crop)}?\n"
+        "Напоминания по этой культуре перестанут приходить.",
+        reply_markup=kb,
+    )
+    await cb.answer()
+
+
+@router.callback_query(F.data.startswith("finish_ask2:"))
+async def cb_finish_ask2(cb: CallbackQuery) -> None:
+    crop = cb.data.split(":")[1]
+    await cb.message.edit_text(
+        f"⚠️ <b>Подтвердите ещё раз</b>\n\n"
+        f"Точно завершить курс {crop_label(crop)}? (Позже его можно будет продолжить с этого же места.)",
+        reply_markup=confirm_kb("finish_course", crop),
     )
     await cb.answer()
 
