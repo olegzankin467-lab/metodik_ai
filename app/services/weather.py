@@ -10,19 +10,48 @@ def _get_json(url: str) -> dict:
         return json.loads(resp.read().decode("utf-8"))
 
 
-def _fetch_weather_sync(city: str) -> dict | None:
+def _geocode_sync(query: str) -> tuple[float, float, str] | None:
+    # 1. Try Open-Meteo geocoding first
     geo_url = (
         "https://geocoding-api.open-meteo.com/v1/search?"
-        + urllib.parse.urlencode({"name": city, "count": 1, "language": "ru", "format": "json"})
+        + urllib.parse.urlencode({"name": query, "count": 1, "language": "ru", "format": "json"})
     )
-    geo = _get_json(geo_url)
-    results = geo.get("results") or []
-    if not results:
+    try:
+        geo = _get_json(geo_url)
+        results = geo.get("results") or []
+        if results:
+            loc = results[0]
+            admin = loc.get("admin1")
+            label = f"{loc.get('name', query)}, {admin}" if admin else loc.get("name", query)
+            return loc["latitude"], loc["longitude"], label
+    except Exception:
+        pass
+
+    # 2. Fallback: OpenStreetMap Nominatim (finds small villages & oblast queries)
+    nom_url = (
+        "https://nominatim.openstreetmap.org/search?"
+        + urllib.parse.urlencode({"q": query, "format": "json", "limit": 1, "accept-language": "ru"})
+    )
+    try:
+        req = urllib.request.Request(nom_url, headers={"User-Agent": "metodik-ai-bot/1.0"})
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        if data:
+            item = data[0]
+            name = item.get("display_name", query).split(",")[0:2]
+            return float(item["lat"]), float(item["lon"]), ", ".join(p.strip() for p in name)
+    except Exception:
+        pass
+
+    return None
+
+
+def _fetch_weather_sync(city: str) -> dict | None:
+    coords = _geocode_sync(city)
+    if not coords:
         return None
 
-    loc = results[0]
-    lat, lon = loc["latitude"], loc["longitude"]
-    resolved_name = loc.get("name", city)
+    lat, lon, resolved_name = coords
 
     fc_url = (
         "https://api.open-meteo.com/v1/forecast?"
