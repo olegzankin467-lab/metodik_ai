@@ -36,6 +36,9 @@ async def main() -> None:
     await bot.set_my_commands([
         BotCommand(command="start", description="🏠 Главное меню"),
         BotCommand(command="plan", description="📋 Что и когда делать"),
+        BotCommand(command="history", description="📜 Что я уже делала"),
+        BotCommand(command="shop", description="🧪 Список покупок и препаратов"),
+        BotCommand(command="weather", description="☀️ Погода для огорода"),
         BotCommand(command="time", description="⏰ Во сколько напоминать"),
         BotCommand(command="reminders", description="🔔 Включить или выключить напоминания"),
         BotCommand(command="finish", description="⏹ Закончить этот курс"),

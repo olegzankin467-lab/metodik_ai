@@ -8,6 +8,7 @@ from app.keyboards.menus import confirm_kb, crop_label, crop_menu_kb, time_picke
 from app.services import db
 from app.services.gemini import ask_agent
 from app.services.schedules import SCHEDULES
+from app.services.weather import get_weather_text
 
 router = Router(name="crops")
 logger = logging.getLogger(__name__)
@@ -117,9 +118,92 @@ async def cmd_memory(message: Message) -> None:
             "Заметок пока нет. Всё важное, что вы делаете или сообщаете в чате, я запоминаю автоматически."
         )
         return
-    lines = ["<b>Что я запомнил:</b>"]
+    lines = ["<b>📝 Что я запомнил:</b>\n"]
     for m in reversed(memories):
         lines.append(f"• {m['note']}")
+    await message.answer("\n".join(lines))
+
+
+@router.message(Command("weather"))
+async def cmd_weather(message: Message) -> None:
+    if not message.from_user or not message.text:
+        return
+    user_id = message.from_user.id
+    parts = message.text.split(maxsplit=1)
+    if len(parts) > 1 and parts[1].strip():
+        city = parts[1].strip()
+        db.set_city(user_id, city)
+    else:
+        user = db.ensure_user(user_id)
+        city = user.get("city")
+        if not city:
+            await message.answer(
+                "<b>☀️ Погода для огорода</b>\n\n"
+                "Укажите ваш город один раз, например:\n"
+                "<code>/weather Москва</code>\n\n"
+                "Я запомню его и буду показывать прогноз с рекомендациями для полива и обработок."
+            )
+            return
+    try:
+        card = await get_weather_text(city)
+        await message.answer(card)
+    except Exception:
+        logger.exception("Weather fetch failed")
+        await message.answer("Не удалось получить прогноз погоды. Попробуйте чуть позже.")
+
+
+@router.message(Command("shop"))
+async def cmd_shop(message: Message) -> None:
+    if not message.from_user:
+        return
+    user_id = message.from_user.id
+    active_courses = [c for c in db.get_all_courses(user_id) if c["status"] == "active"]
+    if not active_courses:
+        await message.answer(
+            "<b>🧪 Аптечка огородника</b>\n\n"
+            "Сейчас нет активных курсов. Запустите курс по Огурцам, Томатам или Перцам — "
+            "и я соберу точный список препаратов для ближайших этапов."
+        )
+        return
+
+    wait_msg = await message.answer("Собираю список препаратов по вашим активным курсам...")
+    try:
+        prompt = (
+            "Составь аккуратный и короткий список покупок (препараты и удобрения) строго по методичкам "
+            "для ближайших 2–3 этапов ВСЕХ моих активных курсов. "
+            "Сгруппируй по категориям с эмодзи (Защита, Подкормки, Уход), без лишней воды."
+        )
+        result = await ask_agent(user_id, prompt)
+        await wait_msg.edit_text(result.get("reply", ""), parse_mode=None)
+    except Exception:
+        logger.exception("Shop list failed")
+        await wait_msg.edit_text("Не удалось составить список. Попробуйте ещё раз.")
+
+
+@router.message(Command("history"))
+async def cmd_history(message: Message) -> None:
+    if not message.from_user:
+        return
+    user_id = message.from_user.id
+    crop = _get_active_or_default_crop(user_id)
+    if not crop:
+        await message.answer("Сначала выберите культуру в меню: Огурцы, Томаты или Перцы.")
+        return
+    logs = db.get_logs(user_id, crop, limit=15)
+    if not logs:
+        await message.answer(
+            f"<b>📜 История — {crop_label(crop)}</b>\n\n"
+            "Пока записей нет. Отмечайте выполненные этапы или пишите в чат, что сделали — "
+            "всё аккуратно сохранится здесь."
+        )
+        return
+
+    status_icon = {"done": "✅", "skipped": "⏭", "note": "📝"}
+    lines = [f"<b>📜 История — {crop_label(crop)}</b>\n"]
+    for log in logs:
+        date_str = log["created_at"][:10]
+        icon = status_icon.get(log["status"], "•")
+        lines.append(f"{icon} <b>{date_str}</b> — {log['action']}")
     await message.answer("\n".join(lines))
 
 

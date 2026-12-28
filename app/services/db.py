@@ -63,6 +63,10 @@ def init_db() -> None:
             );
             """
         )
+        # Safe migration for existing databases
+        cols = [r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()]
+        if "city" not in cols:
+            conn.execute("ALTER TABLE users ADD COLUMN city TEXT DEFAULT NULL")
 
 
 def ensure_user(user_id: int) -> dict:
