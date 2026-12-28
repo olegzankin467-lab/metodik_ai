@@ -1,8 +1,17 @@
 import asyncio
+import json
+import logging
+import re
+
 from google import genai
+from google.genai import types
 
 from app.config import settings
+from app.services import db
+from app.services.guides import CROPS, get_all_guides_prompt_block
+from app.services.schedules import SCHEDULES
 
+logger = logging.getLogger(__name__)
 _client: genai.Client | None = None
 
 
@@ -13,17 +22,121 @@ def get_client() -> genai.Client:
     return _client
 
 
-async def generate_reply(prompt: str, system_instruction: str | None = None) -> str:
-    """Generate a response from Gemini without blocking the event loop."""
+def _build_user_context(user_id: int) -> str:
+    user = db.ensure_user(user_id)
+    active_crop = user.get("active_crop")
+    courses = db.get_all_courses(user_id)
+    memories = db.get_memories(user_id)
+
+    lines = [
+        f"Текущий открытый раздел пользователя: {CROPS[active_crop]['name'] if active_crop in CROPS else 'Главное меню'}",
+        f"Время напоминаний пользователя: {user.get('reminder_hour', 18):02d}:00 по МСК",
+        "",
+        "Состояние курсов пользователя:",
+    ]
+    for c in courses:
+        crop = c["crop"]
+        info = CROPS.get(crop, {"name": crop})
+        steps = SCHEDULES.get(crop, [])
+        idx = c["step_index"]
+        step_title = steps[idx]["title"] if idx < len(steps) else "Курс завершён"
+        logs = db.get_logs(user_id, crop, limit=5)
+        logs_str = "; ".join(f"{l['created_at'][:10]}: {l['action']} ({l['status']})" for l in logs) or "пока нет"
+        lines.append(
+            f"- {info['name']} (ключ: {crop}): статус={c['status']}, "
+            f"напоминания={'вкл' if c['reminders_enabled'] else 'выкл'}, "
+            f"текущий шаг={idx + 1}/{len(steps)} «{step_title}», "
+            f"следующее напоминание={c['next_reminder_date'] or 'нет'}, "
+            f"последние записи=[{logs_str}]"
+        )
+
+    lines.append("")
+    lines.append("Долгая память (заметки и факты о пользователе — ВСЕГДА учитывай это):")
+    if memories:
+        for m in memories:
+            lines.append(f"- {m['note']}")
+    else:
+        lines.append("- Пока нет заметок.")
+
+    return "\n".join(lines)
+
+
+SYSTEM_TEMPLATE = """Ты — личный, спокойный и точный агроном-помощник по 3 методичкам: «Огурцы», «Томаты» и «Перцы».
+Ты всегда помнишь ВСЕ три методички и НИКОГДА не путаешь их между собой. Даже если пользователь находится в разделе «Томаты», но спрашивает про перцы или огурцы — бери информацию СТРОГО из соответствующей методички и её календаря.
+
+ЖЕЛЕЗНЫЕ ПРАВИЛА ОТВЕТА:
+1. Если ответ есть в методичке — отвечай СТРОГО по методичке, с точными дозировками, препаратами, интервалами и при необходимости прямой цитатой в кавычках.
+2. Если темы действительно НЕТ в методичке — спокойно дай проверенный агротехнический совет из надёжных источников, не смешивая его с текстом методички.
+3. НИКОГДА не пиши предупреждений, оговорок и сомнений вроде «я не профессионал», «я могу ошибаться», «проконсультируйтесь со специалистом», «возможно». Отвечай чисто, ровно и уверенно.
+4. Не привязывайся к календарным месяцам (весна/лето) — курсы идут по временным интервалам от старта/прошлого шага.
+5. Оформляй текст аккуратно, структурированно, без лишних эмодзи (максимум 1–2 уместных эмодзи на весь ответ).
+6. Отвечай строго в формате JSON со следующими полями:
+{{
+  "reply": "твой чистый ответ пользователю на русском языке",
+  "send_pdf": null | "cucumbers" | "tomatoes" | "peppers",
+  "save_memory": null | "краткий факт о пользователе, который стоит запомнить (сорт, объём лейки, условия, предпочтения)",
+  "log_action": null | {{"crop": "cucumbers|tomatoes|peppers", "action": "что сделал пользователь", "status": "done|note"}},
+  "ask_confirm": null | {{"type": "finish_course|skip_step|disable_reminders", "crop": "cucumbers|tomatoes|peppers"}}
+}}
+
+КОГДА ЗАПОЛНЯТЬ ПОЛЯ ДЕЙСТВИЙ:
+- send_pdf: если пользователь просит рассказать/процитировать что-то конкретное из методички ИЛИ прямо просит прислать файл методички — укажи ключ нужной культуры, чтобы бот сразу прикрепил PDF.
+- save_memory: если пользователь сообщает личный факт (например: «у меня лейка 5 л», «посадила сорт Кураж», «выращиваю на балконе», «мне удобнее вечерний полив»).
+- log_action: если пользователь пишет, что уже выполнил обработку/подкормку/полив.
+- ask_confirm:
+  * finish_course — если пользователь пишет «заканчиваем курс», «хватит», «стоп по перцам» и т.п. (в reply коротко переспроси для подтверждения).
+  * skip_step — если пользователь просит пропустить текущий шаг (в reply коротко переспроси).
+  * disable_reminders — если пользователь просит отключить напоминания по культуре (в reply коротко переспроси).
+
+{guides_block}
+
+{user_context}
+"""
+
+
+def _extract_json(raw: str) -> dict:
+    raw = raw.strip()
+    if raw.startswith("```"):
+        raw = re.sub(r"^```(?:json)?\s*", "", raw)
+        raw = re.sub(r"\s*```$", "", raw)
+    try:
+        data = json.loads(raw)
+        if isinstance(data, dict) and "reply" in data:
+            return data
+    except Exception:
+        pass
+    return {"reply": raw, "send_pdf": None, "save_memory": None, "log_action": None, "ask_confirm": None}
+
+
+async def ask_agent(user_id: int, user_text: str) -> dict:
+    """Ask the PDF-grounded Gemini agent with full memory and structured actions."""
     client = get_client()
+    system_instruction = SYSTEM_TEMPLATE.format(
+        guides_block=get_all_guides_prompt_block(),
+        user_context=_build_user_context(user_id),
+    )
+
+    history = db.get_chat_history(user_id, limit=10)
+    contents = []
+    for msg in history:
+        contents.append(types.Content(role=msg["role"], parts=[types.Part.from_text(text=msg["text"])]))
+    contents.append(types.Content(role="user", parts=[types.Part.from_text(text=user_text)]))
 
     def _call() -> str:
-        config = {"system_instruction": system_instruction} if system_instruction else None
         response = client.models.generate_content(
             model=settings.gemini_model,
-            contents=prompt,
-            config=config,
+            contents=contents,
+            config=types.GenerateContentConfig(
+                system_instruction=system_instruction,
+                temperature=0.3,
+                response_mime_type="application/json",
+            ),
         )
-        return response.text or "Не удалось сформировать ответ."
+        return response.text or '{"reply": "Не удалось получить ответ."}'
 
-    return await asyncio.to_thread(_call)
+    raw = await asyncio.to_thread(_call)
+    result = _extract_json(raw)
+
+    db.add_chat_message(user_id, "user", user_text)
+    db.add_chat_message(user_id, "model", result.get("reply", ""))
+    return result

@@ -6,7 +6,9 @@ from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 
 from app.config import settings
-from app.handlers import start, chat
+from app.handlers import start, crops, chat
+from app.services import db
+from app.services.scheduler import reminder_loop
 
 
 async def main() -> None:
@@ -16,19 +18,26 @@ async def main() -> None:
     )
     logger = logging.getLogger(__name__)
 
+    db.init_db()
+
     bot = Bot(
         token=settings.telegram_bot_token,
         default=DefaultBotProperties(parse_mode=ParseMode.HTML),
     )
     dp = Dispatcher()
 
-    # Register routers
+    # Register routers (crops before generic chat)
     dp.include_router(start.router)
+    dp.include_router(crops.router)
     dp.include_router(chat.router)
 
+    reminder_task = asyncio.create_task(reminder_loop(bot))
     logger.info("Starting bot polling...")
-    await bot.delete_webhook(drop_pending_updates=True)
-    await dp.start_polling(bot)
+    try:
+        await bot.delete_webhook(drop_pending_updates=True)
+        await dp.start_polling(bot)
+    finally:
+        reminder_task.cancel()
 
 
 if __name__ == "__main__":
