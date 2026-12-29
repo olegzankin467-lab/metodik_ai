@@ -349,10 +349,36 @@ async def cb_details(cb: CallbackQuery) -> None:
             "списками и пустыми строками между блоками."
         )
         result = await ask_agent(user_id, prompt)
-        await cb.message.answer(result.get("reply", ""), parse_mode=None)
+        collapse_kb = InlineKeyboardMarkup(
+            inline_keyboard=[[
+                InlineKeyboardButton(text="🔼 Свернуть рекомендацию", callback_data="collapse_details")
+            ]]
+        )
+        await cb.message.answer(
+            result.get("reply", ""),
+            reply_markup=collapse_kb,
+            parse_mode=None,
+        )
     except Exception:
         logger.exception("Failed to generate step details")
-        await cb.message.answer(f"<b>{step['title']}</b>\n\n{step['description']}\n\n{step['tip']}")
+        collapse_kb = InlineKeyboardMarkup(
+            inline_keyboard=[[
+                InlineKeyboardButton(text="🔼 Свернуть рекомендацию", callback_data="collapse_details")
+            ]]
+        )
+        await cb.message.answer(
+            f"<b>{step['title']}</b>\n\n{step['description']}\n\n{step['tip']}",
+            reply_markup=collapse_kb,
+        )
+
+
+@router.callback_query(F.data == "collapse_details")
+async def cb_collapse_details(cb: CallbackQuery) -> None:
+    try:
+        await cb.message.delete()
+    except Exception:
+        pass
+    await cb.answer()
 
 
 @router.callback_query(F.data.startswith("done:"))
