@@ -79,6 +79,19 @@ def _get_active_or_default_crop(user_id: int) -> str | None:
     return user.get("active_crop")
 
 
+def _active_card_text(user_id: int, crop: str, course: dict) -> str:
+    steps = SCHEDULES[crop]
+    idx = course["step_index"]
+    step = steps[idx]
+    hour = db.ensure_user(user_id).get("reminder_hour", 18)
+    return (
+        f"<b>{crop_label(crop)} · Этап {idx + 1}/{len(steps)}</b>\n\n"
+        f"📍 <b>{step['title']}</b>\n"
+        f"📌 {step['description']}\n\n"
+        f"⏰ Напоминания в {hour:02d}:00 МСК"
+    )
+
+
 @router.message(F.text.in_(CROP_BUTTONS.keys()))
 async def open_crop_menu(message: Message) -> None:
     if not message.from_user or not message.text:
@@ -290,14 +303,8 @@ async def cb_start_course(cb: CallbackQuery) -> None:
     crop = cb.data.split(":")[1]
     user_id = cb.from_user.id
     course = db.start_course(user_id, crop, reset=True)
-    user = db.ensure_user(user_id)
-    steps = SCHEDULES[crop]
-    step = steps[0]
     await cb.message.edit_text(
-        f"<b>{crop_label(crop)} · Этап 1/{len(steps)}</b>\n\n"
-        f"📍 <b>{step['title']}</b>\n"
-        f"📌 {step['description']}\n\n"
-        f"⏰ Напоминания в {user['reminder_hour']:02d}:00 МСК",
+        _active_card_text(user_id, crop, course),
         reply_markup=crop_menu_kb(crop, course),
     )
     await cb.answer("Курс начат")
@@ -411,6 +418,23 @@ async def cb_done(cb: CallbackQuery) -> None:
 
     await cb.message.edit_text(text, reply_markup=crop_menu_kb(crop, updated))
     await cb.answer("Выполнено")
+
+
+@router.callback_query(F.data.startswith("back_step:"))
+async def cb_back_step(cb: CallbackQuery) -> None:
+    crop = cb.data.split(":")[1]
+    user_id = cb.from_user.id
+    course = db.get_course(user_id, crop)
+    if course["step_index"] <= 0:
+        await cb.answer("Это самый первый этап")
+        return
+    db.go_back_step(user_id, crop)
+    updated = db.get_course(user_id, crop)
+    await cb.message.edit_text(
+        _active_card_text(user_id, crop, updated),
+        reply_markup=crop_menu_kb(crop, updated),
+    )
+    await cb.answer("Вернулись к прошлому этапу")
 
 
 @router.callback_query(F.data.startswith("skip_ask:"))

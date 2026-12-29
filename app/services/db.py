@@ -198,6 +198,27 @@ def advance_step(user_id: int, crop: str, next_interval_days: int, action_title:
         )
 
 
+def go_back_step(user_id: int, crop: str) -> None:
+    ensure_user(user_id)
+    course = get_course(user_id, crop)
+    if course["step_index"] <= 0:
+        return
+    now = datetime.now(MSK)
+    tomorrow = (now + timedelta(days=1)).strftime("%Y-%m-%d")
+    with _connect() as conn:
+        conn.execute(
+            """
+            UPDATE courses
+            SET step_index = ?,
+                last_action_at = ?,
+                next_reminder_date = ?,
+                last_reminded_date = NULL
+            WHERE user_id = ? AND crop = ?
+            """,
+            (course["step_index"] - 1, now.isoformat(), tomorrow, user_id, crop),
+        )
+
+
 def add_log(user_id: int, crop: str, action: str, status: str = "note") -> None:
     now = datetime.now(MSK).isoformat()
     with _connect() as conn:

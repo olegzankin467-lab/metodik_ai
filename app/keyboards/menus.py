@@ -40,18 +40,21 @@ def crop_menu_kb(crop: str, course: dict) -> InlineKeyboardMarkup:
         )
 
     # Active course: clean, minimal
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(text="✅ Выполнено", callback_data=f"done:{crop}"),
-                InlineKeyboardButton(text="⏭ Пропустить этап", callback_data=f"skip_ask:{crop}"),
-            ],
-            [
-                InlineKeyboardButton(text="🔎 Подробнее", callback_data=f"details:{crop}"),
-                InlineKeyboardButton(text="⏹ Закончить курс", callback_data=f"finish_ask1:{crop}"),
-            ],
-        ]
-    )
+    rows = [
+        [
+            InlineKeyboardButton(text="✅ Выполнено", callback_data=f"done:{crop}"),
+            InlineKeyboardButton(text="⏭ Пропустить этап", callback_data=f"skip_ask:{crop}"),
+        ],
+        [
+            InlineKeyboardButton(text="🔎 Подробнее", callback_data=f"details:{crop}"),
+            InlineKeyboardButton(text="⏹ Закончить курс", callback_data=f"finish_ask1:{crop}"),
+        ],
+    ]
+    if course.get("step_index", 0) > 0:
+        rows.append([
+            InlineKeyboardButton(text="⬅️ Предыдущий этап", callback_data=f"back_step:{crop}"),
+        ])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def reminder_kb(crop: str) -> InlineKeyboardMarkup:
