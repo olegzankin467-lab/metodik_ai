@@ -270,9 +270,12 @@ PAGE_HTML = """<!DOCTYPE html>
     }).join('');
   }
 
-  function renderError(){
+  function renderError(code){
     var box = document.getElementById('list');
-    box.innerHTML = '<div class="state">Не удалось загрузить историю.<br>Откройте её из Telegram по закреплённой кнопке.' +
+    var text = (code === 401)
+      ? 'История открывается только внутри Telegram.<br>Откройте мини-апп по закреплённой кнопке в чате с ботом — по обычной ссылке в браузере история не показывается.'
+      : 'Не удалось загрузить историю.<br>Проверьте интернет и нажмите «Повторить».';
+    box.innerHTML = '<div class="state">' + text +
       '<br><button id="retryBtn" class="action-btn" type="button">↻ Повторить</button></div>';
     var retry = document.getElementById('retryBtn');
     if(retry) retry.addEventListener('click', function(){ tap(); loadHistory(); });
@@ -288,7 +291,7 @@ PAGE_HTML = """<!DOCTYPE html>
       render(data);
     }catch(err){
       console.error(err);
-      renderError();
+      renderError(err && err.message && err.message.indexOf('401') > -1 ? 401 : 0);
     }finally{
       if(btn) btn.disabled = false;
     }

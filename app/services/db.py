@@ -1,9 +1,23 @@
+import os
 import sqlite3
 from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-DB_PATH = Path(__file__).resolve().parent.parent.parent / "data" / "bot.db"
+
+def _default_db_path() -> Path:
+    # Explicit override wins (e.g. BOT_DB_PATH=/data/bot.db on Railway Volume).
+    override = os.environ.get("BOT_DB_PATH")
+    if override:
+        return Path(override)
+    # Railway injects this automatically when a Volume is attached to the service.
+    volume_path = os.environ.get("RAILWAY_VOLUME_MOUNT_PATH")
+    if volume_path:
+        return Path(volume_path) / "bot.db"
+    return Path(__file__).resolve().parent.parent.parent / "data" / "bot.db"
+
+
+DB_PATH = _default_db_path()
 MSK = ZoneInfo("Europe/Moscow")
 
 
@@ -300,17 +314,19 @@ def get_chat_history(user_id: int, limit: int = 12) -> list[dict]:
 
 
 def get_full_history(user_id: int, limit: int = 200) -> list[dict]:
+    # Latest N messages (DESC), then flip back to chronological order so the
+    # Mini App always shows the most recent questions, never the oldest chunk.
     with _connect() as conn:
         rows = conn.execute(
             """
             SELECT role, text, created_at FROM chat_history
             WHERE user_id = ?
-            ORDER BY id ASC
+            ORDER BY id DESC
             LIMIT ?
             """,
             (user_id, limit),
         ).fetchall()
-        return [dict(r) for r in rows]
+        return [dict(r) for r in reversed(rows)]
 
 
 def get_due_reminders(current_hour: int, today_str: str) -> list[dict]:
