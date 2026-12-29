@@ -91,7 +91,17 @@ PAGE_HTML = """<!DOCTYPE html>
     padding:0 12px calc(28px + env(safe-area-inset-bottom));
     overflow-wrap:anywhere;
   }
-  .wrap{max-width:560px;margin:0 auto;width:100%}
+  /* Soft slow iridescent sheen drifting across the page background */
+  body::before{
+    content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+    background:linear-gradient(115deg,transparent 32%,var(--glow-b) 46%,var(--glow-a) 52%,transparent 68%);
+    background-size:230% 230%;background-repeat:no-repeat;
+    animation:sheen 11s ease-in-out infinite alternate;
+  }
+  @keyframes sheen{from{background-position:115% 0}to{background-position:-25% 0}}
+  @keyframes gradShift{from{background-position:0% 50%}to{background-position:100% 50%}}
+  @keyframes twinkle{0%,100%{transform:scale(1);opacity:.85}50%{transform:scale(1.12);opacity:1}}
+  .wrap{max-width:560px;margin:0 auto;width:100%;position:relative;z-index:1}
   .ic{width:20px;height:20px;display:block;flex:0 0 auto}
   .ic-sm{width:15px;height:15px}
   .ic-lg{width:28px;height:28px}
@@ -108,7 +118,8 @@ PAGE_HTML = """<!DOCTYPE html>
   .logo-tile{
     flex:0 0 auto;width:44px;height:44px;border-radius:14px;
     display:flex;align-items:center;justify-content:center;color:var(--on-accent);
-    background:linear-gradient(140deg,var(--accent) 0%,var(--accent2) 100%);
+    background:linear-gradient(140deg,var(--accent) 0%,var(--accent2) 55%,var(--accent) 100%);
+    background-size:200% 200%;animation:gradShift 7s ease-in-out infinite alternate;
     box-shadow:0 8px 18px -8px var(--accent),inset 0 1px 0 var(--hi);
   }
   .titlebox{flex:1 1 auto;min-width:0}
@@ -117,7 +128,8 @@ PAGE_HTML = """<!DOCTYPE html>
   .theme-btn{
     flex:0 0 auto;min-height:48px;min-width:48px;
     padding:0 15px;border-radius:999px;border:none;
-    background:linear-gradient(135deg,var(--accent) 0%,var(--accent2) 100%);
+    background:linear-gradient(135deg,var(--accent) 0%,var(--accent2) 55%,var(--accent) 100%);
+    background-size:200% 200%;animation:gradShift 7s ease-in-out infinite alternate;
     color:var(--on-accent);
     font-size:14.5px;font-weight:650;font-family:inherit;letter-spacing:.01em;
     display:inline-flex;align-items:center;gap:7px;cursor:pointer;
@@ -173,7 +185,7 @@ PAGE_HTML = """<!DOCTYPE html>
     color:var(--accent);font-size:11.5px;font-weight:750;
     letter-spacing:.1em;text-transform:uppercase;
   }
-  .a-head .ic{color:var(--accent)}
+  .a-head .ic{color:var(--accent);animation:twinkle 3.2s ease-in-out infinite}
   .a-text{font-size:15.5px;line-height:1.62;white-space:pre-wrap}
   .time{
     color:var(--muted);font-size:12.5px;margin:10px 2px 0;
@@ -200,12 +212,14 @@ PAGE_HTML = """<!DOCTYPE html>
     animation:spin .8s linear infinite;
   }
   @keyframes spin{to{transform:rotate(360deg)}}
-  @media (prefers-reduced-motion:reduce){.spinner{animation:none}}
+  @media (prefers-reduced-motion:reduce){
+    body::before,.logo-tile,.theme-btn,.a-head .ic,.foot .ic,.spinner{animation:none}
+  }
   .foot{
     color:var(--muted);font-size:12.5px;margin:22px 4px 0;line-height:1.45;
     display:flex;align-items:center;justify-content:center;gap:6px;text-align:center;
   }
-  .foot .ic{color:var(--accent)}
+  .foot .ic{color:var(--accent);animation:twinkle 3.2s ease-in-out infinite}
   button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
   @media (max-width:360px){
     h1{font-size:17.5px}
