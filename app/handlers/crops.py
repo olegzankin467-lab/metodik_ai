@@ -4,7 +4,7 @@ from aiogram import F, Router
 from aiogram.filters import Command
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
-from app.keyboards.menus import confirm_kb, crop_label, crop_menu_kb, time_picker_kb
+from app.keyboards.menus import collapse_kb, confirm_kb, crop_label, crop_menu_kb, time_picker_kb
 from app.services import db
 from app.services.gemini import ask_agent
 from app.services.schedules import SCHEDULES
@@ -356,26 +356,16 @@ async def cb_details(cb: CallbackQuery) -> None:
             "списками и пустыми строками между блоками."
         )
         result = await ask_agent(user_id, prompt)
-        collapse_kb = InlineKeyboardMarkup(
-            inline_keyboard=[[
-                InlineKeyboardButton(text="🔼 Свернуть рекомендацию", callback_data="collapse_details")
-            ]]
-        )
         await cb.message.answer(
             result.get("reply", ""),
-            reply_markup=collapse_kb,
+            reply_markup=collapse_kb(),
             parse_mode=None,
         )
     except Exception:
         logger.exception("Failed to generate step details")
-        collapse_kb = InlineKeyboardMarkup(
-            inline_keyboard=[[
-                InlineKeyboardButton(text="🔼 Свернуть рекомендацию", callback_data="collapse_details")
-            ]]
-        )
         await cb.message.answer(
             f"<b>{step['title']}</b>\n\n{step['description']}\n\n{step['tip']}",
-            reply_markup=collapse_kb,
+            reply_markup=collapse_kb(),
         )
 
 
@@ -450,12 +440,11 @@ async def cb_skip_ask(cb: CallbackQuery) -> None:
 @router.callback_query(F.data.startswith("finish_ask1:"))
 async def cb_finish_ask1(cb: CallbackQuery) -> None:
     crop = cb.data.split(":")[1]
+    # Stacked full-width buttons: confirm and cancel can't be mis-tapped.
     kb = InlineKeyboardMarkup(
         inline_keyboard=[
-            [
-                InlineKeyboardButton(text="Да, закончить", callback_data=f"finish_ask2:{crop}"),
-                InlineKeyboardButton(text="Отмена", callback_data=f"cancel:{crop}"),
-            ]
+            [InlineKeyboardButton(text="Да, закончить", callback_data=f"finish_ask2:{crop}")],
+            [InlineKeyboardButton(text="Отмена", callback_data=f"cancel:{crop}")],
         ]
     )
     await cb.message.edit_text(
