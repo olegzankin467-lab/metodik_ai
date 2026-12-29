@@ -291,13 +291,13 @@ async def cb_start_course(cb: CallbackQuery) -> None:
     user_id = cb.from_user.id
     course = db.start_course(user_id, crop, reset=True)
     user = db.ensure_user(user_id)
-    step = SCHEDULES[crop][0]
+    steps = SCHEDULES[crop]
+    step = steps[0]
     await cb.message.edit_text(
-        f"{crop_label(crop)} — курс запущен\n\n"
-        f"<b>📍 Этап 1: {step['title']}</b>\n\n"
-        f"<b>📌 Что делаем</b>\n{step['description']}\n\n"
-        f"<b>💡 Рекомендация</b>\n{step['tip']}\n\n"
-        f"<b>⏰ Напоминания</b>\nПриходят в {user['reminder_hour']:02d}:00 по МСК (на следующий день).",
+        f"<b>{crop_label(crop)} · Этап 1/{len(steps)}</b>\n\n"
+        f"📍 <b>{step['title']}</b>\n"
+        f"📌 {step['description']}\n\n"
+        f"⏰ Напоминания в {user['reminder_hour']:02d}:00 МСК",
         reply_markup=crop_menu_kb(crop, course),
     )
     await cb.answer("Курс начат")
@@ -342,8 +342,11 @@ async def cb_details(cb: CallbackQuery) -> None:
     await cb.answer("Готовлю подробный разбор...")
     try:
         prompt = (
-            f"Расскажи подробно по методичке {crop_label(crop)} про текущий этап: «{step['title']}». "
-            "Дай точные дозировки, как правильно разводить и применять, на что обратить внимание и чего избегать."
+            f"Подробно распиши по методичке {crop_label(crop)} текущий этап: «{step['title']}». "
+            "Сформируй ответ объёмом примерно 70 слов (не больше). Добавь дополнительные рекомендации и уточнения: "
+            "точные дозировки, как правильно разводить и применять, на что обратить внимание и чего избегать. "
+            "Оформи аккуратно с мини-заголовками и эмодзи (📌 Что делаем, 🧪 Дозировка, 💡 Рекомендации, ⚠️ На что обратить внимание), "
+            "списками и пустыми строками между блоками."
         )
         result = await ask_agent(user_id, prompt)
         await cb.message.answer(result.get("reply", ""), parse_mode=None)
