@@ -1,3 +1,4 @@
+import json
 import os
 import sqlite3
 from datetime import datetime, timedelta
@@ -75,12 +76,39 @@ def init_db() -> None:
                 text TEXT NOT NULL,
                 created_at TEXT NOT NULL
             );
+
+            -- Full chat mirror for the Mini App: every message, command,
+            -- button action, reminder, voice/photo and document, both ways.
+            CREATE TABLE IF NOT EXISTS chat_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                direction TEXT NOT NULL, -- user | bot
+                kind TEXT NOT NULL,      -- text|voice|photo|document|reminder|action|system
+                text TEXT NOT NULL,
+                meta TEXT NOT NULL DEFAULT '{}',
+                created_at TEXT NOT NULL
+            );
             """
         )
         # Safe migration for existing databases
         cols = [r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()]
         if "city" not in cols:
             conn.execute("ALTER TABLE users ADD COLUMN city TEXT DEFAULT NULL")
+
+        # One-time backfill: seed the chat mirror from the existing Gemini
+        # chat history so older Q&A shows up in the Mini App immediately.
+        events_count = conn.execute("SELECT COUNT(*) AS c FROM chat_events").fetchone()["c"]
+        if events_count == 0:
+            conn.execute(
+                """
+                INSERT INTO chat_events (user_id, direction, kind, text, meta, created_at)
+                SELECT user_id,
+                       CASE WHEN role = 'user' THEN 'user' ELSE 'bot' END,
+                       'text', text, '{}', created_at
+                FROM chat_history
+                ORDER BY id ASC
+                """
+            )
 
 
 def ensure_user(user_id: int) -> dict:
@@ -327,6 +355,85 @@ def get_full_history(user_id: int, limit: int = 200) -> list[dict]:
             (user_id, limit),
         ).fetchall()
         return [dict(r) for r in reversed(rows)]
+
+
+def add_chat_event(
+    user_id: int,
+    direction: str,
+    kind: str,
+    text: str,
+    meta: dict | None = None,
+) -> int | None:
+    """Append one entry to the full chat mirror used by the Mini App."""
+    try:
+        now = datetime.now(MSK).isoformat()
+        with _connect() as conn:
+            cur = conn.execute(
+                "INSERT INTO chat_events (user_id, direction, kind, text, meta, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (user_id, direction, kind, text, json.dumps(meta or {}, ensure_ascii=False), now),
+            )
+            # Keep the mirror bounded (latest 500 events per user).
+            conn.execute(
+                """
+                DELETE FROM chat_events
+                WHERE user_id = ? AND id NOT IN (
+                    SELECT id FROM chat_events WHERE user_id = ? ORDER BY id DESC LIMIT 500
+                )
+                """,
+                (user_id, user_id),
+            )
+            return cur.lastrowid
+    except Exception:
+        return None
+
+
+def _event_rows(user_id: int, since_id: int, limit: int) -> list[dict]:
+    with _connect() as conn:
+        rows = conn.execute(
+            """
+            SELECT id, direction, kind, text, meta, created_at FROM chat_events
+            WHERE user_id = ? AND id > ?
+            ORDER BY id ASC
+            LIMIT ?
+            """,
+            (user_id, since_id, limit),
+        ).fetchall()
+    events = []
+    for r in rows:
+        ev = dict(r)
+        try:
+            ev["meta"] = json.loads(ev["meta"] or "{}")
+        except Exception:
+            ev["meta"] = {}
+        events.append(ev)
+    return events
+
+
+def get_chat_events(user_id: int, since_id: int = 0, limit: int = 200) -> list[dict]:
+    return _event_rows(user_id, since_id, limit)
+
+
+def get_latest_chat_events(user_id: int, limit: int = 200) -> list[dict]:
+    with _connect() as conn:
+        rows = conn.execute(
+            """
+            SELECT id, direction, kind, text, meta, created_at FROM chat_events
+            WHERE user_id = ?
+            ORDER BY id DESC
+            LIMIT ?
+            """,
+            (user_id, limit),
+        ).fetchall()
+    events = []
+    for r in reversed(rows):
+        ev = dict(r)
+        try:
+            ev["meta"] = json.loads(ev["meta"] or "{}")
+        except Exception:
+            ev["meta"] = {}
+        events.append(ev)
+    return events
 
 
 def get_due_reminders(current_hour: int, today_str: str) -> list[dict]:

@@ -3,8 +3,10 @@ from aiogram.types import (
     InlineKeyboardMarkup,
     KeyboardButton,
     ReplyKeyboardMarkup,
+    WebAppInfo,
 )
 
+from app.config import settings
 from app.services.guides import CROPS
 
 HISTORY_BUTTON_TEXT = "📜 История запросов"
@@ -19,7 +21,8 @@ def main_menu_kb() -> ReplyKeyboardMarkup:
             [KeyboardButton(text="🥒 Огурцы")],
             [KeyboardButton(text="🍅 Томаты")],
             [KeyboardButton(text="🌶 Перцы")],
-            [KeyboardButton(text=HISTORY_BUTTON_TEXT)],
+            # Opens the Mini App directly; inside it, messages sync with this chat.
+            [KeyboardButton(text=HISTORY_BUTTON_TEXT, web_app=WebAppInfo(url=settings.web_app_url))],
         ],
         resize_keyboard=True,
         input_field_placeholder="Напишите вопрос или выберите кнопку ниже",

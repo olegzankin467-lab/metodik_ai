@@ -39,7 +39,9 @@ async def main() -> None:
 
     # Mini App (chat history) — serve over HTTP on Railway's PORT
     port = int(os.environ.get("PORT", "8080"))
-    web_runner = aiohttp.web.AppRunner(create_app())
+    web_app = create_app()
+    web_app["bot"] = bot  # Mini App sends go through the same bot pipeline
+    web_runner = aiohttp.web.AppRunner(web_app)
     await web_runner.setup()
     web_site = aiohttp.web.TCPSite(web_runner, "0.0.0.0", port)
     await web_site.start()

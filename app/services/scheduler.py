@@ -41,6 +41,7 @@ async def reminder_loop(bot: Bot) -> None:
                         text=text,
                         reply_markup=reminder_kb(crop),
                     )
+                    db.add_chat_event(user_id, "bot", "reminder", text, {"crop": crop})
                     db.mark_reminded(user_id, crop, today_str)
                 except Exception:
                     logger.exception("Failed to send reminder to user %s (%s)", user_id, crop)

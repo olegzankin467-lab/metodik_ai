@@ -26,11 +26,14 @@ def _history_kb() -> InlineKeyboardMarkup:
 
 
 async def _send_history_button(message: Message, *, pin: bool = False) -> None:
-    pinned = await message.answer(
-        "📌 История ваших вопросов и ответов нейронки.\n"
-        "Нажмите кнопку ниже — откроется мини-апп прямо в Telegram.",
-        reply_markup=_history_kb(),
+    text = (
+        "📌 История ваших вопросов и ответов нейронки. "
+        "Это полная копия этого чата: все сообщения, команды и кнопки.\n"
+        "Нажмите кнопку ниже — откроется мини-апп прямо в Telegram."
     )
+    pinned = await message.answer(text, reply_markup=_history_kb())
+    if message.from_user:
+        db.add_chat_event(message.from_user.id, "bot", "text", text)
     if pin:
         try:
             await message.bot.pin_chat_message(
@@ -45,15 +48,19 @@ async def cmd_start(message: Message) -> None:
     if message.from_user:
         db.ensure_user(message.from_user.id)
 
-    await message.answer(
+    if message.from_user:
+        db.add_chat_event(message.from_user.id, "user", "text", "/start")
+    text = (
         "Здравствуйте. Это ваш спокойный и точный помощник по трём методичкам: "
         "<b>Огурцы</b>, <b>Томаты</b> и <b>Перцы</b>.\n\n"
         "Выберите культуру в меню ниже, чтобы познакомиться с курсом и начать вести график.\n"
         "В любой момент можно просто написать вопрос в чат — я помню все три методички и ваши заметки.\n\n"
         "📜 Все вопросы и ответы лежат в мини-аппе — кнопка <b>«История запросов»</b> "
-        "всегда внизу экрана, ещё одна — у поля ввода.",
-        reply_markup=main_menu_kb(),
+        "всегда внизу экрана, ещё одна — у поля ввода."
     )
+    await message.answer(text, reply_markup=main_menu_kb())
+    if message.from_user:
+        db.add_chat_event(message.from_user.id, "bot", "text", text)
 
     # Pinned Mini App shortcut (best effort; entry also via menu button,
     # the reply-keyboard button and /miniapp)
@@ -64,6 +71,7 @@ async def cmd_start(message: Message) -> None:
 async def open_history_app(message: Message) -> None:
     if message.from_user:
         db.ensure_user(message.from_user.id)
+        db.add_chat_event(message.from_user.id, "user", "action", "Открыть историю запросов")
     await _send_history_button(message)
 
 
@@ -71,12 +79,15 @@ async def open_history_app(message: Message) -> None:
 async def cmd_miniapp(message: Message) -> None:
     if message.from_user:
         db.ensure_user(message.from_user.id)
+        db.add_chat_event(message.from_user.id, "user", "text", "/miniapp")
     await _send_history_button(message)
 
 
 @router.message(Command("help"))
 async def cmd_help(message: Message) -> None:
-    await message.answer(
+    if message.from_user:
+        db.add_chat_event(message.from_user.id, "user", "text", "/help")
+    text = (
         "<b>❓ Как пользоваться ботом</b>\n\n"
         "<b>Команды:</b>\n"
         "/plan — что и когда делать\n"
@@ -96,6 +107,9 @@ async def cmd_help(message: Message) -> None:
         "• голосовое сообщение — бот поймёт;\n"
         "• фото растения — бот подскажет проблему и лечение.\n\n"
         "📜 История всех вопросов и ответов — кнопка <b>«История запросов»</b> "
-        "внизу экрана, кнопка у поля ввода или команда /miniapp.",
-        reply_markup=main_menu_kb(),
+        "внизу экрана, кнопка у поля ввода или команда /miniapp. "
+        "Мини-апп полностью повторяет этот чат — и писать можно прямо из него."
     )
+    await message.answer(text, reply_markup=main_menu_kb())
+    if message.from_user:
+        db.add_chat_event(message.from_user.id, "bot", "text", text)

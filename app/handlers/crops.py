@@ -92,6 +92,10 @@ def _active_card_text(user_id: int, crop: str, course: dict) -> str:
     )
 
 
+def _ev(user_id: int, direction: str, kind: str, text: str) -> None:
+    db.add_chat_event(user_id, direction, kind, text)
+
+
 @router.message(F.text.in_(CROP_BUTTONS.keys()))
 async def open_crop_menu(message: Message) -> None:
     if not message.from_user or not message.text:
@@ -100,10 +104,10 @@ async def open_crop_menu(message: Message) -> None:
     user_id = message.from_user.id
     db.set_active_crop(user_id, crop)
     course = db.get_course(user_id, crop)
-    await message.answer(
-        _crop_summary_text(user_id, crop),
-        reply_markup=crop_menu_kb(crop, course),
-    )
+    _ev(user_id, "user", "action", f"Открыт раздел «{crop_label(crop)}»")
+    text = _crop_summary_text(user_id, crop)
+    await message.answer(text, reply_markup=crop_menu_kb(crop, course))
+    _ev(user_id, "bot", "text", text)
 
 
 # --- Slash commands ---
@@ -112,29 +116,36 @@ async def open_crop_menu(message: Message) -> None:
 async def cmd_time(message: Message) -> None:
     if not message.from_user:
         return
-    user = db.ensure_user(message.from_user.id)
+    user_id = message.from_user.id
+    user = db.ensure_user(user_id)
     hour = user.get("reminder_hour", 18)
-    await message.answer(
+    _ev(user_id, "user", "text", "/time")
+    text = (
         f"Сейчас напоминания приходят в <b>{hour:02d}:00 по МСК</b> (на следующий день).\n"
-        "Выберите удобное время:",
-        reply_markup=time_picker_kb(hour),
+        "Выберите удобное время:"
     )
+    await message.answer(text, reply_markup=time_picker_kb(hour))
+    _ev(user_id, "bot", "text", text)
 
 
 @router.message(Command("memory"))
 async def cmd_memory(message: Message) -> None:
     if not message.from_user:
         return
-    memories = db.get_memories(message.from_user.id, limit=20)
+    user_id = message.from_user.id
+    _ev(user_id, "user", "text", "/memory")
+    memories = db.get_memories(user_id, limit=20)
     if not memories:
-        await message.answer(
-            "Заметок пока нет. Всё важное, что вы делаете или сообщаете в чате, я запоминаю автоматически."
-        )
+        text = "Заметок пока нет. Всё важное, что вы делаете или сообщаете в чате, я запоминаю автоматически."
+        await message.answer(text)
+        _ev(user_id, "bot", "text", text)
         return
     lines = ["<b>📝 Что я запомнил:</b>\n"]
     for m in reversed(memories):
         lines.append(f"• {m['note']}")
-    await message.answer("\n".join(lines))
+    text = "\n".join(lines)
+    await message.answer(text)
+    _ev(user_id, "bot", "text", text)
 
 
 @router.message(Command("weather"))
@@ -142,6 +153,7 @@ async def cmd_weather(message: Message) -> None:
     if not message.from_user or not message.text:
         return
     user_id = message.from_user.id
+    _ev(user_id, "user", "text", message.text)
     parts = message.text.split(maxsplit=1)
     if len(parts) > 1 and parts[1].strip():
         city = parts[1].strip()
@@ -150,19 +162,24 @@ async def cmd_weather(message: Message) -> None:
         user = db.ensure_user(user_id)
         city = user.get("city")
         if not city:
-            await message.answer(
+            text = (
                 "<b>☀️ Погода для огорода</b>\n\n"
                 "Укажите город, село или деревню (можно с областью), например:\n"
                 "<code>/weather село Новая Усмань, Воронежская область</code>\n\n"
                 "Я запомню место и буду показывать прогноз с рекомендациями для полива и обработок."
             )
+            await message.answer(text)
+            _ev(user_id, "bot", "text", text)
             return
     try:
         card = await get_weather_text(city)
         await message.answer(card)
+        _ev(user_id, "bot", "text", card)
     except Exception:
         logger.exception("Weather fetch failed")
-        await message.answer("Не удалось получить прогноз погоды. Попробуйте чуть позже.")
+        text = "Не удалось получить прогноз погоды. Попробуйте чуть позже."
+        await message.answer(text)
+        _ev(user_id, "bot", "text", text)
 
 
 @router.message(Command("shop"))
@@ -170,13 +187,16 @@ async def cmd_shop(message: Message) -> None:
     if not message.from_user:
         return
     user_id = message.from_user.id
+    _ev(user_id, "user", "text", "/shop")
     active_courses = [c for c in db.get_all_courses(user_id) if c["status"] == "active"]
     if not active_courses:
-        await message.answer(
+        text = (
             "<b>🧪 Аптечка огородника</b>\n\n"
             "Сейчас нет активных курсов. Запустите курс по Огурцам, Томатам или Перцам — "
             "и я соберу точный список препаратов для ближайших этапов."
         )
+        await message.answer(text)
+        _ev(user_id, "bot", "text", text)
         return
 
     wait_msg = await message.answer("Собираю список препаратов по вашим активным курсам...")
@@ -187,10 +207,14 @@ async def cmd_shop(message: Message) -> None:
             "Сгруппируй по категориям с эмодзи (Защита, Подкормки, Уход), без лишней воды."
         )
         result = await ask_agent(user_id, prompt)
-        await wait_msg.edit_text(result.get("reply", ""), parse_mode=None)
+        reply = result.get("reply", "")
+        await wait_msg.edit_text(reply, parse_mode=None)
+        _ev(user_id, "bot", "text", reply)
     except Exception:
         logger.exception("Shop list failed")
-        await wait_msg.edit_text("Не удалось составить список. Попробуйте ещё раз.")
+        text = "Не удалось составить список. Попробуйте ещё раз."
+        await wait_msg.edit_text(text)
+        _ev(user_id, "bot", "text", text)
 
 
 @router.message(Command("history"))
@@ -198,17 +222,22 @@ async def cmd_history(message: Message) -> None:
     if not message.from_user:
         return
     user_id = message.from_user.id
+    _ev(user_id, "user", "text", "/history")
     crop = _get_active_or_default_crop(user_id)
     if not crop:
-        await message.answer("Сначала выберите культуру в меню: Огурцы, Томаты или Перцы.")
+        text = "Сначала выберите культуру в меню: Огурцы, Томаты или Перцы."
+        await message.answer(text)
+        _ev(user_id, "bot", "text", text)
         return
     logs = db.get_logs(user_id, crop, limit=15)
     if not logs:
-        await message.answer(
+        text = (
             f"<b>📜 История — {crop_label(crop)}</b>\n\n"
             "Пока записей нет. Отмечайте выполненные этапы или пишите в чат, что сделали — "
             "всё аккуратно сохранится здесь."
         )
+        await message.answer(text)
+        _ev(user_id, "bot", "text", text)
         return
 
     status_icon = {"done": "✅", "skipped": "⏭", "note": "📝"}
@@ -217,7 +246,9 @@ async def cmd_history(message: Message) -> None:
         date_str = log["created_at"][:10]
         icon = status_icon.get(log["status"], "•")
         lines.append(f"{icon} <b>{date_str}</b> — {log['action']}")
-    await message.answer("\n".join(lines))
+    text = "\n".join(lines)
+    await message.answer(text)
+    _ev(user_id, "bot", "text", text)
 
 
 @router.message(Command("plan"))
@@ -225,9 +256,12 @@ async def cmd_plan(message: Message) -> None:
     if not message.from_user:
         return
     user_id = message.from_user.id
+    _ev(user_id, "user", "text", "/plan")
     crop = _get_active_or_default_crop(user_id)
     if not crop:
-        await message.answer("Сначала выберите культуру в меню: Огурцы, Томаты или Перцы.")
+        text = "Сначала выберите культуру в меню: Огурцы, Томаты или Перцы."
+        await message.answer(text)
+        _ev(user_id, "bot", "text", text)
         return
     course = db.get_course(user_id, crop)
     steps = SCHEDULES[crop]
@@ -241,7 +275,9 @@ async def cmd_plan(message: Message) -> None:
             mark = "·"
         interval = "старт" if s["interval_days"] == 0 else f"+{s['interval_days']} дн."
         lines.append(f"{mark} <b>{i + 1}. {s['title']}</b> ({interval})")
-    await message.answer("\n".join(lines))
+    text = "\n".join(lines)
+    await message.answer(text)
+    _ev(user_id, "bot", "text", text)
 
 
 @router.message(Command("reminders"))
@@ -249,13 +285,18 @@ async def cmd_reminders(message: Message) -> None:
     if not message.from_user:
         return
     user_id = message.from_user.id
+    _ev(user_id, "user", "text", "/reminders")
     crop = _get_active_or_default_crop(user_id)
     if not crop:
-        await message.answer("Сначала выберите культуру в меню: Огурцы, Томаты или Перцы.")
+        text = "Сначала выберите культуру в меню: Огурцы, Томаты или Перцы."
+        await message.answer(text)
+        _ev(user_id, "bot", "text", text)
         return
     enabled = db.toggle_reminders(user_id, crop)
     state = "включены" if enabled else "выключены"
-    await message.answer(f"Напоминания для {crop_label(crop)}: <b>{state}</b>.")
+    text = f"Напоминания для {crop_label(crop)}: <b>{state}</b>."
+    await message.answer(text)
+    _ev(user_id, "bot", "text", text)
 
 
 @router.message(Command("finish"))
@@ -263,14 +304,16 @@ async def cmd_finish(message: Message) -> None:
     if not message.from_user:
         return
     user_id = message.from_user.id
+    _ev(user_id, "user", "text", "/finish")
     crop = _get_active_or_default_crop(user_id)
     if not crop:
-        await message.answer("Сначала выберите культуру в меню: Огурцы, Томаты или Перцы.")
+        text = "Сначала выберите культуру в меню: Огурцы, Томаты или Перцы."
+        await message.answer(text)
+        _ev(user_id, "bot", "text", text)
         return
-    await message.answer(
-        f"Точно завершить курс {crop_label(crop)}? Напоминания остановятся.",
-        reply_markup=confirm_kb("finish_course", crop),
-    )
+    text = f"Точно завершить курс {crop_label(crop)}? Напоминания остановятся."
+    await message.answer(text, reply_markup=confirm_kb("finish_course", crop))
+    _ev(user_id, "bot", "text", text)
 
 
 # --- Inline Callbacks ---
@@ -279,11 +322,13 @@ async def cmd_finish(message: Message) -> None:
 async def cb_open_time(cb: CallbackQuery) -> None:
     user = db.ensure_user(cb.from_user.id)
     hour = user.get("reminder_hour", 18)
-    await cb.message.answer(
+    _ev(cb.from_user.id, "user", "action", "Настроить время напоминаний")
+    text = (
         f"Сейчас напоминания приходят в <b>{hour:02d}:00 по МСК</b> (на следующий день).\n"
-        "Выберите удобное время:",
-        reply_markup=time_picker_kb(hour),
+        "Выберите удобное время:"
     )
+    await cb.message.answer(text, reply_markup=time_picker_kb(hour))
+    _ev(cb.from_user.id, "bot", "text", text)
     await cb.answer()
 
 
@@ -291,10 +336,10 @@ async def cb_open_time(cb: CallbackQuery) -> None:
 async def cb_set_hour(cb: CallbackQuery) -> None:
     hour = int(cb.data.split(":")[1])
     db.set_reminder_hour(cb.from_user.id, hour)
-    await cb.message.edit_text(
-        f"Готово. Напоминания будут приходить в <b>{hour:02d}:00 по МСК</b> (на следующий день).",
-        reply_markup=time_picker_kb(hour),
-    )
+    _ev(cb.from_user.id, "user", "action", f"Выбрано время напоминаний: {hour:02d}:00")
+    text = f"Готово. Напоминания будут приходить в <b>{hour:02d}:00 по МСК</b> (на следующий день)."
+    await cb.message.edit_text(text, reply_markup=time_picker_kb(hour))
+    _ev(cb.from_user.id, "bot", "text", text)
     await cb.answer("Время сохранено")
 
 
@@ -303,10 +348,10 @@ async def cb_start_course(cb: CallbackQuery) -> None:
     crop = cb.data.split(":")[1]
     user_id = cb.from_user.id
     course = db.start_course(user_id, crop, reset=True)
-    await cb.message.edit_text(
-        _active_card_text(user_id, crop, course),
-        reply_markup=crop_menu_kb(crop, course),
-    )
+    _ev(user_id, "user", "action", f"Приступить к курсу · {crop_label(crop)}")
+    text = _active_card_text(user_id, crop, course)
+    await cb.message.edit_text(text, reply_markup=crop_menu_kb(crop, course))
+    _ev(user_id, "bot", "text", text)
     await cb.answer("Курс начат")
 
 
@@ -315,10 +360,10 @@ async def cb_resume_course(cb: CallbackQuery) -> None:
     crop = cb.data.split(":")[1]
     user_id = cb.from_user.id
     course = db.start_course(user_id, crop, reset=False)
-    await cb.message.edit_text(
-        _crop_summary_text(user_id, crop),
-        reply_markup=crop_menu_kb(crop, course),
-    )
+    _ev(user_id, "user", "action", f"Продолжить старый курс · {crop_label(crop)}")
+    text = _crop_summary_text(user_id, crop)
+    await cb.message.edit_text(text, reply_markup=crop_menu_kb(crop, course))
+    _ev(user_id, "bot", "text", text)
     await cb.answer("Курс продолжен")
 
     # Gemini автоматически вводит пользователя в курс дела
@@ -329,7 +374,9 @@ async def cb_resume_course(cb: CallbackQuery) -> None:
             "на каком шаге мы остановились и что пора сделать сейчас по методичке."
         )
         result = await ask_agent(user_id, prompt)
-        await cb.message.answer(result.get("reply", ""), parse_mode=None)
+        reply = result.get("reply", "")
+        await cb.message.answer(reply, parse_mode=None)
+        _ev(user_id, "bot", "text", reply)
     except Exception:
         logger.exception("Failed to generate resume recap")
 
@@ -346,6 +393,7 @@ async def cb_details(cb: CallbackQuery) -> None:
         return
 
     step = steps[idx]
+    _ev(user_id, "user", "action", f"Подробнее · {crop_label(crop)} — {step['title']}")
     await cb.answer("Готовлю подробный разбор...")
     try:
         prompt = (
@@ -356,25 +404,24 @@ async def cb_details(cb: CallbackQuery) -> None:
             "списками и пустыми строками между блоками."
         )
         result = await ask_agent(user_id, prompt)
-        await cb.message.answer(
-            result.get("reply", ""),
-            reply_markup=collapse_kb(),
-            parse_mode=None,
-        )
+        reply = result.get("reply", "")
+        await cb.message.answer(reply, reply_markup=collapse_kb(), parse_mode=None)
+        _ev(user_id, "bot", "text", reply)
     except Exception:
         logger.exception("Failed to generate step details")
-        await cb.message.answer(
-            f"<b>{step['title']}</b>\n\n{step['description']}\n\n{step['tip']}",
-            reply_markup=collapse_kb(),
-        )
+        text = f"<b>{step['title']}</b>\n\n{step['description']}\n\n{step['tip']}"
+        await cb.message.answer(text, reply_markup=collapse_kb())
+        _ev(user_id, "bot", "text", text)
 
 
 @router.callback_query(F.data == "collapse_details")
 async def cb_collapse_details(cb: CallbackQuery) -> None:
+    _ev(cb.from_user.id, "user", "action", "Свернула рекомендацию")
     try:
         await cb.message.delete()
     except Exception:
         pass
+    _ev(cb.from_user.id, "bot", "system", "Рекомендация свёрнута")
     await cb.answer()
 
 
@@ -390,6 +437,7 @@ async def cb_done(cb: CallbackQuery) -> None:
         return
 
     done_title = steps[idx]["title"]
+    _ev(user_id, "user", "action", f"Выполнено · {done_title}")
     next_interval = steps[idx + 1]["interval_days"] if idx + 1 < len(steps) else 30
     db.advance_step(user_id, crop, next_interval, done_title, "done")
     updated = db.get_course(user_id, crop)
@@ -407,6 +455,7 @@ async def cb_done(cb: CallbackQuery) -> None:
         text = f"Записано: <b>{done_title}</b>.\nВсе основные этапы курса {crop_label(crop)} пройдены."
 
     await cb.message.edit_text(text, reply_markup=crop_menu_kb(crop, updated))
+    _ev(user_id, "bot", "text", text)
     await cb.answer("Выполнено")
 
 
@@ -420,20 +469,20 @@ async def cb_back_step(cb: CallbackQuery) -> None:
         return
     db.go_back_step(user_id, crop)
     updated = db.get_course(user_id, crop)
-    await cb.message.edit_text(
-        _active_card_text(user_id, crop, updated),
-        reply_markup=crop_menu_kb(crop, updated),
-    )
+    _ev(user_id, "user", "action", f"Предыдущий этап · {crop_label(crop)}")
+    text = _active_card_text(user_id, crop, updated)
+    await cb.message.edit_text(text, reply_markup=crop_menu_kb(crop, updated))
+    _ev(user_id, "bot", "text", text)
     await cb.answer("Вернулись к прошлому этапу")
 
 
 @router.callback_query(F.data.startswith("skip_ask:"))
 async def cb_skip_ask(cb: CallbackQuery) -> None:
     crop = cb.data.split(":")[1]
-    await cb.message.edit_text(
-        f"Точно пропустить текущий этап по культуре {crop_label(crop)}?",
-        reply_markup=confirm_kb("skip_step", crop),
-    )
+    _ev(cb.from_user.id, "user", "action", f"Пропустить этап · {crop_label(crop)}")
+    text = f"Точно пропустить текущий этап по культуре {crop_label(crop)}?"
+    await cb.message.edit_text(text, reply_markup=confirm_kb("skip_step", crop))
+    _ev(cb.from_user.id, "bot", "text", text)
     await cb.answer()
 
 
@@ -447,22 +496,26 @@ async def cb_finish_ask1(cb: CallbackQuery) -> None:
             [InlineKeyboardButton(text="Отмена", callback_data=f"cancel:{crop}")],
         ]
     )
-    await cb.message.edit_text(
+    _ev(cb.from_user.id, "user", "action", f"Закончить курс · {crop_label(crop)}")
+    text = (
         f"Вы точно хотите закончить курс {crop_label(crop)}?\n"
-        "Напоминания по этой культуре перестанут приходить.",
-        reply_markup=kb,
+        "Напоминания по этой культуре перестанут приходить."
     )
+    await cb.message.edit_text(text, reply_markup=kb)
+    _ev(cb.from_user.id, "bot", "text", text)
     await cb.answer()
 
 
 @router.callback_query(F.data.startswith("finish_ask2:"))
 async def cb_finish_ask2(cb: CallbackQuery) -> None:
     crop = cb.data.split(":")[1]
-    await cb.message.edit_text(
+    _ev(cb.from_user.id, "user", "action", f"Да, закончить · {crop_label(crop)}")
+    text = (
         f"⚠️ <b>Подтвердите ещё раз</b>\n\n"
-        f"Точно завершить курс {crop_label(crop)}? (Позже его можно будет продолжить с этого же места.)",
-        reply_markup=confirm_kb("finish_course", crop),
+        f"Точно завершить курс {crop_label(crop)}? (Позже его можно будет продолжить с этого же места.)"
     )
+    await cb.message.edit_text(text, reply_markup=confirm_kb("finish_course", crop))
+    _ev(cb.from_user.id, "bot", "text", text)
     await cb.answer()
 
 
@@ -472,6 +525,7 @@ async def cb_confirm(cb: CallbackQuery) -> None:
     user_id = cb.from_user.id
 
     if action_type == "skip_step":
+        _ev(user_id, "user", "action", f"Подтвердила: пропустить этап · {crop_label(crop)}")
         course = db.get_course(user_id, crop)
         steps = SCHEDULES[crop]
         idx = course["step_index"]
@@ -480,28 +534,27 @@ async def cb_confirm(cb: CallbackQuery) -> None:
             next_interval = steps[idx + 1]["interval_days"] if idx + 1 < len(steps) else 30
             db.advance_step(user_id, crop, next_interval, skipped_title, "skipped")
         updated = db.get_course(user_id, crop)
-        await cb.message.edit_text(
-            f"Этап пропущен.\n\n{_crop_summary_text(user_id, crop)}",
-            reply_markup=crop_menu_kb(crop, updated),
-        )
+        text = f"Этап пропущен.\n\n{_crop_summary_text(user_id, crop)}"
+        await cb.message.edit_text(text, reply_markup=crop_menu_kb(crop, updated))
+        _ev(user_id, "bot", "text", text)
         await cb.answer("Пропущено")
 
     elif action_type == "finish_course":
+        _ev(user_id, "user", "action", f"Подтвердила: завершить курс · {crop_label(crop)}")
         db.finish_course(user_id, crop)
         updated = db.get_course(user_id, crop)
-        await cb.message.edit_text(
-            f"Курс {crop_label(crop)} завершён. Уведомления остановлены.",
-            reply_markup=crop_menu_kb(crop, updated),
-        )
+        text = f"Курс {crop_label(crop)} завершён. Уведомления остановлены."
+        await cb.message.edit_text(text, reply_markup=crop_menu_kb(crop, updated))
+        _ev(user_id, "bot", "text", text)
         await cb.answer("Курс завершён")
 
     elif action_type == "disable_reminders":
+        _ev(user_id, "user", "action", f"Подтвердила: отключить напоминания · {crop_label(crop)}")
         db.toggle_reminders(user_id, crop, enabled=False)
         updated = db.get_course(user_id, crop)
-        await cb.message.edit_text(
-            f"Напоминания по {crop_label(crop)} отключены.\n\n{_crop_summary_text(user_id, crop)}",
-            reply_markup=crop_menu_kb(crop, updated),
-        )
+        text = f"Напоминания по {crop_label(crop)} отключены.\n\n{_crop_summary_text(user_id, crop)}"
+        await cb.message.edit_text(text, reply_markup=crop_menu_kb(crop, updated))
+        _ev(user_id, "bot", "text", text)
         await cb.answer("Отключено")
 
 
@@ -510,8 +563,8 @@ async def cb_cancel(cb: CallbackQuery) -> None:
     crop = cb.data.split(":")[1]
     user_id = cb.from_user.id
     course = db.get_course(user_id, crop)
-    await cb.message.edit_text(
-        _crop_summary_text(user_id, crop),
-        reply_markup=crop_menu_kb(crop, course),
-    )
+    _ev(user_id, "user", "action", f"Отмена · {crop_label(crop)}")
+    text = _crop_summary_text(user_id, crop)
+    await cb.message.edit_text(text, reply_markup=crop_menu_kb(crop, course))
+    _ev(user_id, "bot", "text", text)
     await cb.answer("Отменено")
