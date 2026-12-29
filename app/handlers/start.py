@@ -40,7 +40,9 @@ async def cmd_start(message: Message) -> None:
             reply_markup=pin_kb,
         )
         try:
-            await message.bot.pin_chat_message(pinned.chat.id, pinned.message_id)
+            await message.bot.pin_chat_message(
+                pinned.chat.id, pinned.message_id, disable_notification=True
+            )
         except Exception:
             pass
 
