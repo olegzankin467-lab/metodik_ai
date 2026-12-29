@@ -3,29 +3,23 @@ from aiogram.types import (
     InlineKeyboardMarkup,
     KeyboardButton,
     ReplyKeyboardMarkup,
-    WebAppInfo,
 )
 
-from app.config import settings
 from app.services.guides import CROPS
-
-HISTORY_BUTTON_TEXT = "📜 История запросов"
 
 
 def main_menu_kb() -> ReplyKeyboardMarkup:
-    # Phone-first: each button is its own full-width row — big, easy to tap,
-    # never squeezed/truncated on a narrow screen. The history row is the
-    # always-visible entry point to the Mini App.
+    # Phone-first: each crop is its own full-width row — big, easy to tap,
+    # never squeezed/truncated on a narrow screen.
+    # (Mini App entry lives only in the pinned /start message.)
     return ReplyKeyboardMarkup(
         keyboard=[
             [KeyboardButton(text="🥒 Огурцы")],
             [KeyboardButton(text="🍅 Томаты")],
             [KeyboardButton(text="🌶 Перцы")],
-            # Opens the Mini App directly; inside it, messages sync with this chat.
-            [KeyboardButton(text=HISTORY_BUTTON_TEXT, web_app=WebAppInfo(url=settings.web_app_url))],
         ],
         resize_keyboard=True,
-        input_field_placeholder="Напишите вопрос или выберите кнопку ниже",
+        input_field_placeholder="Напишите вопрос или выберите культуру выше",
     )
 
 

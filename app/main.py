@@ -6,7 +6,7 @@ import aiohttp
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
-from aiogram.types import BotCommand, MenuButtonWebApp, WebAppInfo
+from aiogram.types import BotCommand, MenuButtonDefault
 
 from app.config import settings
 from app.handlers import start, crops, chat
@@ -58,22 +58,15 @@ async def main() -> None:
         BotCommand(command="finish", description="⏹ Закончить этот курс"),
         BotCommand(command="memory", description="📝 Что бот запомнил"),
         BotCommand(command="help", description="❓ Как пользоваться ботом"),
-        BotCommand(command="miniapp", description="📱 Открыть историю запросов"),
     ])
 
-    # Permanent Mini App button next to the message input in the bot chat.
-    # (If Telegram rejects the URL here, entry still works via the reply-menu
-    # button, /miniapp command and the pinned /start message.)
+    # Bottom-left button stays the default commands menu (☰). The Mini App
+    # is entered only via the pinned message sent on /start.
     try:
-        await bot.set_chat_menu_button(
-            menu_button=MenuButtonWebApp(
-                text="📜 История",
-                web_app=WebAppInfo(url=settings.web_app_url),
-            )
-        )
-        logger.info("Chat menu button set to Mini App: %s", settings.web_app_url)
+        await bot.set_chat_menu_button(menu_button=MenuButtonDefault())
+        logger.info("Chat menu button restored to default commands menu")
     except Exception:
-        logger.exception("Failed to set chat menu button (other entry points remain)")
+        logger.exception("Failed to restore default chat menu button")
 
     logger.info("Starting bot polling...")
     try:
