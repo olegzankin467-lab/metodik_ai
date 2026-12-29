@@ -272,12 +272,13 @@ def add_chat_message(user_id: int, role: str, text: str) -> None:
             "INSERT INTO chat_history (user_id, role, text, created_at) VALUES (?, ?, ?, ?)",
             (user_id, role, text, now),
         )
-        # Keep only last 20 messages per user
+        # Keep last 200 messages per user (enough for the Mini App request log;
+        # Gemini context still uses only the most recent 12 via get_chat_history)
         conn.execute(
             """
             DELETE FROM chat_history
             WHERE user_id = ? AND id NOT IN (
-                SELECT id FROM chat_history WHERE user_id = ? ORDER BY id DESC LIMIT 20
+                SELECT id FROM chat_history WHERE user_id = ? ORDER BY id DESC LIMIT 200
             )
             """,
             (user_id, user_id),
@@ -296,6 +297,20 @@ def get_chat_history(user_id: int, limit: int = 12) -> list[dict]:
             (user_id, limit),
         ).fetchall()
         return [dict(r) for r in reversed(rows)]
+
+
+def get_full_history(user_id: int, limit: int = 200) -> list[dict]:
+    with _connect() as conn:
+        rows = conn.execute(
+            """
+            SELECT role, text, created_at FROM chat_history
+            WHERE user_id = ?
+            ORDER BY id ASC
+            LIMIT ?
+            """,
+            (user_id, limit),
+        ).fetchall()
+        return [dict(r) for r in rows]
 
 
 def get_due_reminders(current_hour: int, today_str: str) -> list[dict]:

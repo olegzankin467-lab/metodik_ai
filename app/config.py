@@ -5,6 +5,7 @@ class Settings(BaseSettings):
     telegram_bot_token: str
     gemini_api_key: str
     gemini_model: str = "gemini-3.5-flash-lite"
+    webapp_url: str = ""
     log_level: str = "INFO"
 
     model_config = SettingsConfigDict(

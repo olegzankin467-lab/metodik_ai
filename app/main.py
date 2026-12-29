@@ -1,6 +1,8 @@
 import asyncio
 import logging
+import os
 
+import aiohttp
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
@@ -10,6 +12,7 @@ from app.config import settings
 from app.handlers import start, crops, chat
 from app.services import db
 from app.services.scheduler import reminder_loop
+from app.web import create_app
 
 
 async def main() -> None:
@@ -33,6 +36,15 @@ async def main() -> None:
     dp.include_router(chat.router)
 
     reminder_task = asyncio.create_task(reminder_loop(bot))
+
+    # Mini App (chat history) — serve over HTTP on Railway's PORT
+    port = int(os.environ.get("PORT", "8080"))
+    web_runner = aiohttp.web.AppRunner(create_app())
+    await web_runner.setup()
+    web_site = aiohttp.web.TCPSite(web_runner, "0.0.0.0", port)
+    await web_site.start()
+    logger.info("Mini App server listening on port %s", port)
+
     await bot.set_my_commands([
         BotCommand(command="start", description="🏠 Главное меню"),
         BotCommand(command="plan", description="📋 Что и когда делать"),
@@ -51,6 +63,10 @@ async def main() -> None:
         await dp.start_polling(bot)
     finally:
         reminder_task.cancel()
+        try:
+            await web_runner.cleanup()
+        except Exception:
+            pass
 
 
 if __name__ == "__main__":
