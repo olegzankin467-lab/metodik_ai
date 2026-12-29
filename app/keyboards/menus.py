@@ -7,18 +7,22 @@ from aiogram.types import (
 
 from app.services.guides import CROPS
 
+HISTORY_BUTTON_TEXT = "📜 История запросов"
+
 
 def main_menu_kb() -> ReplyKeyboardMarkup:
-    # Phone-first: each crop is its own full-width row — big, easy to tap,
-    # never squeezed/truncated on a narrow screen.
+    # Phone-first: each button is its own full-width row — big, easy to tap,
+    # never squeezed/truncated on a narrow screen. The history row is the
+    # always-visible entry point to the Mini App.
     return ReplyKeyboardMarkup(
         keyboard=[
             [KeyboardButton(text="🥒 Огурцы")],
             [KeyboardButton(text="🍅 Томаты")],
             [KeyboardButton(text="🌶 Перцы")],
+            [KeyboardButton(text=HISTORY_BUTTON_TEXT)],
         ],
         resize_keyboard=True,
-        input_field_placeholder="Напишите вопрос или выберите культуру выше",
+        input_field_placeholder="Напишите вопрос или выберите кнопку ниже",
     )
 
 
